@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>General Knowledge AI</title>
+<title>Custom Browser LLM</title>
 <style>
   :root {
     --bg: #f8fafc;
@@ -11,11 +11,13 @@
     --text: #0f172a;
     --sub: #64748b;
     --accent: #2563eb;
-    --user-bg: #2563eb;
-    --user-text: #ffffff;
-    --ai-bg: #e2e8f0;
+    --user-bg: #e2e8f0;
+    --user-text: #0f172a;
+    --ai-bg: #ffffff;
     --ai-text: #0f172a;
-    --border: #cbd5e1;
+    --border: #e2e8f0;
+    --pill-bg: #ffffff;
+    --pill-shadow: 0 4px 16px rgba(37, 99, 235, 0.12), 0 1px 4px rgba(15, 23, 42, 0.06);
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -24,11 +26,13 @@
       --text: #f1f5f9;
       --sub: #94a3b8;
       --accent: #3b82f6;
-      --user-bg: #3b82f6;
-      --user-text: #ffffff;
-      --ai-bg: #334155;
+      --user-bg: #334155;
+      --user-text: #f1f5f9;
+      --ai-bg: #1e293b;
       --ai-text: #f1f5f9;
       --border: #334155;
+      --pill-bg: #1e293b;
+      --pill-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
     }
   }
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -43,45 +47,95 @@
     padding-top: env(safe-area-inset-top);
     padding-bottom: env(safe-area-inset-bottom);
   }
-  .status-bar {
-    font-size: 11px;
-    color: var(--sub);
+  header {
     background: var(--card);
-    padding: 8px 12px;
     border-bottom: 1px solid var(--border);
+    padding: 8px 12px;
     display: flex;
     justify-content: space-between;
     align-items: center;
     gap: 8px;
   }
-  .badge {
-    background: rgba(37, 99, 235, 0.15);
-    color: var(--accent);
-    padding: 2px 6px;
-    border-radius: 4px;
+  .title-wrap {
+    display: flex;
+    flex-direction: column;
+    gap: 2px;
+  }
+  .title { font-size: 13px; font-weight: bold; }
+  #status-text { font-size: 11px; color: var(--sub); }
+  .btn-sm {
+    padding: 5px 10px;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 12px;
+    cursor: pointer;
+  }
+  #custom-panel {
+    display: none;
+    background: var(--card);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 12px;
+    font-size: 12px;
+    max-height: 45dvh;
+    overflow-y: auto;
+  }
+  #custom-panel.open { display: block; }
+  .field-label {
+    display: block;
     font-weight: bold;
+    margin-top: 6px;
+    margin-bottom: 3px;
+    color: var(--sub);
+  }
+  textarea, select {
+    width: 100%;
+    border-radius: 8px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    padding: 6px 8px;
+    font-size: 12.5px;
+    font-family: inherit;
+  }
+  .panel-actions {
+    display: flex;
+    gap: 8px;
+    margin-top: 8px;
+    justify-content: flex-end;
+  }
+  .btn-primary {
+    padding: 6px 12px;
+    border-radius: 8px;
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    font-size: 12px;
+    font-weight: bold;
+    cursor: pointer;
   }
   #chat-log {
     flex: 1;
     overflow-y: auto;
-    padding: 12px;
+    padding: 14px 12px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
   }
   .msg-row {
     display: flex;
     flex-direction: column;
-    max-width: 85%;
+    max-width: 86%;
   }
-  .msg-row.user { align-self: flex-end; align-items: flex-end; }
-  .msg-row.ai { align-self: flex-start; align-items: flex-start; }
+  .msg-row.user { align-self: flex-end; }
+  .msg-row.ai { align-self: flex-start; }
   .bubble {
-    padding: 9px 13px;
-    border-radius: 14px;
+    padding: 10px 14px;
+    border-radius: 16px;
     font-size: 13.5px;
-    line-height: 1.55;
-    white-space: pre-line;
+    line-height: 1.6;
+    white-space: pre-wrap;
     word-break: break-word;
   }
   .user .bubble {
@@ -92,32 +146,39 @@
   .ai .bubble {
     background: var(--ai-bg);
     color: var(--ai-text);
+    border: 1px solid var(--border);
     border-bottom-left-radius: 4px;
   }
-  .meta {
-    font-size: 10px;
-    color: var(--sub);
-    margin-top: 3px;
-  }
-  .quick-chips {
-    display: flex;
-    gap: 6px;
-    padding: 6px 10px;
-    overflow-x: auto;
-    background: var(--bg);
-    border-top: 1px solid var(--border);
-  }
-  .chip {
-    white-space: nowrap;
-    font-size: 11.5px;
-    padding: 5px 10px;
+  /* スクショ風の思考ピル */
+  .thinking-pill {
+    align-self: flex-start;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 14px;
     border-radius: 999px;
-    border: 1px solid var(--border);
-    background: var(--card);
+    background: var(--pill-bg);
+    box-shadow: var(--pill-shadow);
+    font-size: 12.5px;
+    font-weight: 500;
     color: var(--text);
-    cursor: pointer;
+    animation: fadeIn 0.2s ease;
   }
-  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .dot-pulse {
+    width: 8px;
+    height: 8px;
+    border-radius: 50%;
+    background: var(--accent);
+    animation: pulse 1.1s infinite ease-in-out;
+  }
+  @keyframes pulse {
+    0%, 100% { transform: scale(0.8); opacity: 0.45; }
+    50% { transform: scale(1.15); opacity: 1; }
+  }
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(4px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
   .input-area {
     display: flex;
     gap: 6px;
@@ -145,397 +206,268 @@
     font-size: 13px;
     cursor: pointer;
   }
+  #send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
 </style>
 </head>
 <body>
 
-<div class="status-bar">
-  <span><span class="badge">GK-AI v1.1</span> 一般知識推論エンジン</span>
-  <span id="confidence-view">待機中</span>
+<header>
+  <div class="title-wrap">
+    <div class="title">Custom LLM</div>
+    <div id="status-text">待機中</div>
+  </div>
+  <div style="display:flex; gap:6px;">
+    <button class="btn-sm" id="load-btn">読込</button>
+    <button class="btn-sm" id="toggle-panel-btn">設定</button>
+  </div>
+</header>
+
+<div id="custom-panel">
+  <label class="field-label" for="model-select">モデル（軽量優先）</label>
+  <select id="model-select">
+    <option value="Qwen2.5-0.5B-Instruct-q4f16_1-MLC">Qwen2.5-0.5B-Instruct (超軽量・高速)</option>
+    <option value="Qwen2.5-1.5B-Instruct-q4f16_1-MLC">Qwen2.5-1.5B-Instruct (バランス型)</option>
+    <option value="SmolLM2-360M-Instruct-q4f16_1-MLC">SmolLM2-360M-Instruct (極小・英語中心)</option>
+  </select>
+
+  <label class="field-label" for="system-prompt">システムプロンプト（AIの性格・ルール）</label>
+  <textarea id="system-prompt" rows="3">あなたは親切でわかりやすく答える日本語のアシスタントです。自然な日本語で会話してください。</textarea>
+
+  <label class="field-label" for="extra-context">追加の知識・メモ</label>
+  <textarea id="extra-context" rows="3" placeholder="ここに覚えさせたい知識やメモを自由に書けます"></textarea>
+
+  <div class="panel-actions">
+    <button class="btn-sm" id="clear-chat-btn">履歴クリア</button>
+    <button class="btn-primary" id="save-config-btn">反映して保存</button>
+  </div>
 </div>
 
 <div id="chat-log"></div>
 
-<div class="quick-chips" id="chips">
-  <button class="chip" data-q="こんにちは">挨拶</button>
-  <button class="chip" data-q="今何時？">今の日時</button>
-  <button class="chip" data-q="太陽系の惑星を教えて">宇宙・科学</button>
-  <button class="chip" data-q="日本の首都と一番高い山は？">日本の地理</button>
-  <button class="chip" data-q="眠れないときの対処法は？">生活の知恵</button>
-</div>
-
 <div class="input-area">
-  <input type="text" id="user-input" placeholder="質問や雑談を入力..." autocomplete="off">
+  <input type="text" id="user-input" placeholder="メッセージを入力..." autocomplete="off">
   <button id="send-btn">送信</button>
 </div>
 
-<script>
-/**
- * ==========================================
- * 1. 一般知識コーパス（基本トピック）
- * ==========================================
- */
-const GENERAL_KNOWLEDGE = [
-  {
-    topic: "greeting",
-    priority: true,
-    patterns: ["こんにちは", "こんばんは", "おはよう", "hallo", "hello", "はじめまして", "やあ", "おーい", "もしもし", "元気"],
-    responses: [
-      "こんにちは！今日はどんなことについてお話ししましょうか？一般常識やちょっとした疑問、雑談など気軽にどうぞ。",
-      "おーい、ここにいますよ！気になる質問や、今日あった出来事などあれば教えてください。",
-      "やあ！いつでも話しかけてください。調べたいことや考えたいテーマはありますか？"
-    ],
-    followup: "今気になっていることや、聞いてみたいことはありますか？"
-  },
-  {
-    topic: "time_date",
-    priority: true,
-    patterns: ["今何時", "今日の日付", "何曜日", "いまなんじ", "きょうは何日", "時刻", "日付"],
-    dynamic: () => {
-      const now = new Date();
-      const days = ["日", "月", "火", "水", "木", "金", "土"];
-      const y = now.getFullYear();
-      const m = now.getMonth() + 1;
-      const d = now.getDate();
-      const w = days[now.getDay()];
-      const hh = String(now.getHours()).padStart(2, "0");
-      const mm = String(now.getMinutes()).padStart(2, "0");
-      return `現在は ${y}年${m}月${d}日（${w}） ${hh}:${mm} です。`;
-    },
-    responses: [],
-    followup: "今日の予定や、これからやりたいことはありますか？"
-  },
-  {
-    topic: "space_science",
-    patterns: ["太陽系", "惑星", "地球", "月", "宇宙", "光速", "重力", "元素", "水分子", "科学"],
-    responses: [
-      "太陽系には内側から水星・金星・地球・火星・木星・土星・天王星・海王星の8つの惑星があります（冥王星は準惑星に分類されています）。",
-      "光は真空中で1秒間に約30万km進みます。太陽から地球まで光が届くのにかかる時間は約8分20秒です。",
-      "地球上の水の約97%は海水で、私たちが使える淡水は約2.5%ほど、その多くは氷河や氷床として蓄えられています。"
-    ],
-    followup: "宇宙・物理・生き物など、もう少し深掘りしたい分野はありますか？"
-  },
-  {
-    topic: "japan_geography",
-    patterns: ["日本の首都", "富士山", "都道府県", "一番高い山", "一番長い川", "琵琶湖", "地理", "日本"],
-    responses: [
-      "日本の首都は東京都、最高峰は富士山（標高3,776m）、一番長い川は信濃川、一番広い湖は滋賀県の琵琶湖です。",
-      "日本には47の都道府県があり、北海道から沖縄まで南北に長いため、地域によって気候や文化、方言に大きな違いがあります。"
-    ],
-    followup: "行ってみたい場所や、気になる地域はありますか？"
-  },
-  {
-    topic: "world_history",
-    patterns: ["歴史", "世界史", "日本史", "ピラミッド", "ルネサンス", "産業革命", "古代", "文明"],
-    responses: [
-      "エジプトのギザの大ピラミッドは、紀元前2500年頃にファラオ・クフ王の墓として築かれたと考えられており、古代世界の七不思議の中で現存する唯一の建築物です。",
-      "18世紀後半にイギリスで始まった産業革命は、蒸気機関や機械の導入によって生産力と交通・通信を大きく変え、近代社会の土台になりました。"
-    ],
-    followup: "日本史と世界史のどちらに興味がありますか？"
-  },
-  {
-    topic: "daily_life",
-    patterns: ["眠れない", "睡眠", "集中力", "疲れ", "ストレス", "習慣", "勉強法", "効率", "生活"],
-    responses: [
-      "眠れないときはスマホや強い光の画面を控え、部屋を暗くしてぬるめのお湯に浸かるか、ゆっくり息を長く吐く呼吸をすると副交感神経が働きやすくなります。",
-      "集中力が続かないときは、25分集中して5分休むような短いサイクルに分けると、脳の負担を減らしつつ作業を進めやすくなります。"
-    ],
-    followup: "今、作業や勉強などで少し疲れているところはありませんか？"
-  },
-  {
-    topic: "language_culture",
-    patterns: ["ことわざ", "四字熟語", "日本語", "敬語", "漢字", "読書", "本"],
-    responses: [
-      "「石の上にも三年」は、冷たい石の上に座り続けても三年たてば温まることから、辛抱強く続ければ必ず成果が出るという意味のことわざです。",
-      "日本語には「ひらがな・カタカナ・漢字」の3種類の文字があり、語感やニュアンスを細かく表現できるのが大きな特徴です。"
-    ],
-    followup: "好きな言葉や、最近読んだ本・気になった表現はありますか？"
-  },
-  {
-    topic: "about_ai",
-    patterns: ["ai", "人工知能", "仕組み", "どうやって", "プログラム", "君は何", "あなたは何", "定型文"],
-    responses: [
-      "私はブラウザ上のJavaScriptだけで動く一般知識ベースの対話エンジンです。入力文を文字N-gramとTF-IDFベクトルに変換し、コサイン類似度や文脈、直前の発言履歴から返答を組み立てています。",
-      "外部サーバーに頼らずクライアント側で推論できるよう設計しており、一般知識データを追加することで知識の幅を広げられます。"
-    ],
-    followup: "どんな知識や機能を追加すると面白くなりそうですか？"
-  },
-  {
-    topic: "thanks_ack",
-    patterns: ["ありがとう", "助かった", "なるほど", "了解", "りょ", "すごい", "わかりやすい", "わかった"],
-    responses: [
-      "どういたしまして！ほかにも気になることがあればいつでも聞いてください。",
-      "そう言ってもらえてうれしいです！次の質問や話題もどうぞ。"
-    ],
-    followup: null
-  }
-];
+<script type="module">
+import { CreateMLCEngine } from "https://esm.run/@mlc-ai/web-llm";
 
-/**
- * ==========================================
- * 2. 一般知識推論エンジン
- * ==========================================
- */
-class GeneralKnowledgeAI {
-  constructor(corpus) {
-    this.corpus = [...corpus];
-    this.memory = {
-      lastTopic: null,
-      lastResponseByTopic: new Map(),
-      turnCount: 0,
-      userName: null
-    };
-    this.vocab = new Map();
-    this.idf = new Map();
-    this.docVectors = [];
-    this.rebuildIndex();
-  }
+const STORAGE_KEY = "custom_browser_llm_config_v1";
 
-  // 外部JSONなどから知識項目を追加して再学習
-  addKnowledgeItems(items) {
-    if (!Array.isArray(items) || items.length === 0) return;
-    this.corpus.push(...items);
-    this.rebuildIndex();
-  }
-
-  normalize(text) {
-    return text
-      .toLowerCase()
-      .replace(/[！!？?。、.,・…\s ]/g, "")
-      .replace(/[ァ-ン]/g, s => String.fromCharCode(s.charCodeAt(0) - 0x60));
-  }
-
-  tokenize(text) {
-    const clean = this.normalize(text);
-    const tokens = [];
-    for (let i = 0; i < clean.length; i++) {
-      tokens.push(clean[i]);
-      if (i < clean.length - 1) {
-        tokens.push(clean.slice(i, i + 2));
-      }
-    }
-    return tokens;
-  }
-
-  rebuildIndex() {
-    this.vocab.clear();
-    this.idf.clear();
-    this.docVectors = [];
-
-    const docs = this.corpus.map((item, idx) => {
-      const tokens = this.tokenize((item.patterns || []).join(" "));
-      const unique = new Set(tokens);
-      unique.forEach(t => {
-        this.vocab.set(t, (this.vocab.get(t) || 0) + 1);
-      });
-      return { idx, tokens };
-    });
-
-    const N = Math.max(1, docs.length);
-    this.vocab.forEach((df, term) => {
-      this.idf.set(term, Math.log((N + 1) / (df + 1)) + 1);
-    });
-
-    this.docVectors = docs.map(d => ({
-      idx: d.idx,
-      vec: this._toVector(d.tokens)
-    }));
-  }
-
-  _toVector(tokens) {
-    const tf = new Map();
-    tokens.forEach(t => tf.set(t, (tf.get(t) || 0) + 1));
-    const vec = new Map();
-    tf.forEach((count, term) => {
-      const idf = this.idf.get(term) || 1.0;
-      vec.set(term, (count / Math.max(1, tokens.length)) * idf);
-    });
-    return vec;
-  }
-
-  _cosineSimilarity(vecA, vecB) {
-    let dot = 0, normA = 0, normB = 0;
-    vecA.forEach((val, key) => {
-      normA += val * val;
-      if (vecB.has(key)) dot += val * vecB.get(key);
-    });
-    vecB.forEach(val => { normB += val * val; });
-    if (normA === 0 || normB === 0) return 0;
-    return dot / (Math.sqrt(normA) * Math.sqrt(normB));
-  }
-
-  // 直前と異なる返答を選ぶ
-  _pickNonRepeatingResponse(item) {
-    if (typeof item.dynamic === "function") {
-      return item.dynamic();
-    }
-    const list = item.responses || [];
-    if (list.length === 0) return "なるほど、そのテーマですね。";
-    const prev = this.memory.lastResponseByTopic.get(item.topic);
-    const candidates = list.length > 1 ? list.filter(r => r !== prev) : list;
-    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
-    this.memory.lastResponseByTopic.set(item.topic, chosen);
-    return chosen;
-  }
-
-  reply(rawInput) {
-    const input = rawInput.trim();
-    this.memory.turnCount++;
-
-    // 名前の記憶
-    const nameMatch = input.match(/(?:私は|ぼくは|僕は|俺は|名前は)([^\s、。はがを]{1,10})(?:です|だ|だよ|って呼んで)?/);
-    if (nameMatch && nameMatch[1]) {
-      this.memory.userName = nameMatch[1];
-      return {
-        text: `${this.memory.userName}さんですね、覚えました！今日はどんなことを話しましょうか？`,
-        score: 0.99,
-        topic: "memory"
-      };
-    }
-
-    // 追質問（「もっと」「詳しく」「もう一問」など）
-    const isFollowup = /^(もっと|詳しく|それで|他には|ほかには|もう一問|もう1問|次|つづき|続き)/.test(input);
-    if (isFollowup && this.memory.lastTopic) {
-      const prevItem = this.corpus.find(c => c.topic === this.memory.lastTopic);
-      if (prevItem) {
-        const res = this._pickNonRepeatingResponse(prevItem);
-        const prefix = this.memory.userName ? `${this.memory.userName}さん、` : "";
-        return { text: `${prefix}${res}`, score: 0.85, topic: prevItem.topic };
-      }
-    }
-
-    // 優先トピック（挨拶・日時など）の直接マッチ確認
-    const normInput = this.normalize(input);
-    for (const item of this.corpus) {
-      if (!item.priority) continue;
-      const hit = (item.patterns || []).some(p => {
-        const np = this.normalize(p);
-        return normInput === np || (np.length >= 2 && normInput.includes(np));
-      });
-      if (hit) {
-        this.memory.lastTopic = item.topic;
-        const baseRes = this._pickNonRepeatingResponse(item);
-        const addFollowup = (item.followup && Math.random() > 0.5) ? `\n${item.followup}` : "";
-        return { text: `${baseRes}${addFollowup}`, score: 0.95, topic: item.topic };
-      }
-    }
-
-    // コサイン類似度推論
-    const inputVec = this._toVector(this.tokenize(input));
-    let bestScore = -1;
-    let bestItem = null;
-
-    this.docVectors.forEach(doc => {
-      const score = this._cosineSimilarity(inputVec, doc.vec);
-      if (score > bestScore) {
-        bestScore = score;
-        bestItem = this.corpus[doc.idx];
-      }
-    });
-
-    // 誤判定を防ぐため閾値は0.25に設定
-    if (bestScore >= 0.25 && bestItem) {
-      this.memory.lastTopic = bestItem.topic;
-      const baseRes = this._pickNonRepeatingResponse(bestItem);
-      const addFollowup = (bestItem.followup && Math.random() > 0.55) ? `\n${bestItem.followup}` : "";
-      const prefix = (this.memory.userName && Math.random() > 0.6) ? `${this.memory.userName}さん、` : "";
-      return {
-        text: `${prefix}${baseRes}${addFollowup}`,
-        score: bestScore,
-        topic: bestItem.topic
-      };
-    }
-
-    // 未知の質問・一般雑談への応答
-    const shortQ = input.length > 18 ? input.slice(0, 18) + "…" : input;
-    const fallbackList = [
-      `「${shortQ}」ですね。今の一般知識データにはまだ直接の項目がありませんが、もう少し具体的に聞きたいポイントはありますか？`,
-      `なるほど、「${shortQ}」についてですね。宇宙・地理・歴史・生活の知恵などならすぐ答えられますが、その話題についてもぜひ教えてください！`,
-      `「${shortQ}」ですね！知識ベースを広げていく予定なので、どんな点に興味があるか教えてもらえると助かります。`
-    ];
-    const chosenFallback = fallbackList[this.memory.turnCount % fallbackList.length];
-
-    return {
-      text: chosenFallback,
-      score: Math.max(0.04, bestScore),
-      topic: "general_fallback"
-    };
-  }
-}
-
-/**
- * ==========================================
- * 3. UI制御 & 外部JSON知識読み込み対応
- * ==========================================
- */
-const ai = new GeneralKnowledgeAI(GENERAL_KNOWLEDGE);
 const chatLog = document.getElementById("chat-log");
 const userInput = document.getElementById("user-input");
 const sendBtn = document.getElementById("send-btn");
-const confidenceView = document.getElementById("confidence-view");
+const loadBtn = document.getElementById("load-btn");
+const togglePanelBtn = document.getElementById("toggle-panel-btn");
+const customPanel = document.getElementById("custom-panel");
+const modelSelect = document.getElementById("model-select");
+const systemPromptEl = document.getElementById("system-prompt");
+const extraContextEl = document.getElementById("extra-context");
+const saveConfigBtn = document.getElementById("save-config-btn");
+const clearChatBtn = document.getElementById("clear-chat-btn");
+const statusText = document.getElementById("status-text");
 
-function appendMessage(role, text, metaText = "") {
+let engine = null;
+let isGenerating = false;
+let messages = [];
+
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// 入力クエリからテーマ語を軽く抽出
+function extractFocusTopic(query) {
+  const cleaned = query
+    .replace(/(について|に関して|とは|って何|教えて|まとめて|説明して|どう思う|かな|？|\?)/g, " ")
+    .trim();
+  const firstChunk = cleaned.split(/\s+/)[0] || query.trim();
+  return firstChunk.length > 14 ? firstChunk.slice(0, 14) + "…" : firstChunk;
+}
+
+function createThinkingPill() {
+  const pill = document.createElement("div");
+  pill.className = "thinking-pill";
+  const dot = document.createElement("span");
+  dot.className = "dot-pulse";
+  const label = document.createElement("span");
+  pill.appendChild(dot);
+  pill.appendChild(label);
+  chatLog.appendChild(pill);
+  chatLog.scrollTop = chatLog.scrollHeight;
+  return {
+    el: pill,
+    setText(text) {
+      label.innerText = text;
+      statusText.innerText = text;
+      chatLog.scrollTop = chatLog.scrollHeight;
+    },
+    remove() {
+      pill.remove();
+    }
+  };
+}
+
+function loadConfig() {
+  try {
+    const saved = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+    if (saved.model) modelSelect.value = saved.model;
+    if (saved.systemPrompt) systemPromptEl.value = saved.systemPrompt;
+    if (saved.extraContext) extraContextEl.value = saved.extraContext;
+  } catch (_) {}
+}
+
+function saveConfig() {
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({
+    model: modelSelect.value,
+    systemPrompt: systemPromptEl.value,
+    extraContext: extraContextEl.value
+  }));
+}
+
+function appendBubble(role, text = "") {
   const row = document.createElement("div");
   row.className = `msg-row ${role}`;
-
   const bubble = document.createElement("div");
   bubble.className = "bubble";
   bubble.innerText = text;
   row.appendChild(bubble);
-
-  if (metaText) {
-    const meta = document.createElement("div");
-    meta.className = "meta";
-    meta.innerText = metaText;
-    row.appendChild(meta);
-  }
-
   chatLog.appendChild(row);
   chatLog.scrollTop = chatLog.scrollHeight;
+  return bubble;
 }
 
-function handleSend(textOverride = null) {
-  const text = (textOverride !== null ? textOverride : userInput.value).trim();
+async function ensureEngineLoaded(pill) {
+  const selectedModel = modelSelect.value;
+  if (engine && engine._loadedModel === selectedModel) return engine;
+
+  sendBtn.disabled = true;
+  loadBtn.disabled = true;
+  pill.setText("推論モデルを準備しています...");
+
+  engine = await CreateMLCEngine(selectedModel, {
+    initProgressCallback: (report) => {
+      const pct = typeof report.progress === "number" ? ` (${Math.round(report.progress * 100)}%)` : "";
+      pill.setText(`モデルを読み込んでいます${pct}`);
+    }
+  });
+  engine._loadedModel = selectedModel;
+
+  statusText.innerText = `稼働中: ${selectedModel}`;
+  sendBtn.disabled = false;
+  loadBtn.disabled = false;
+  return engine;
+}
+
+function buildMessagesWithCustomization() {
+  let sys = systemPromptEl.value.trim();
+  const ctx = extraContextEl.value.trim();
+  if (ctx) {
+    sys += `\n\n【参照情報】\n${ctx}`;
+  }
+  const recent = messages.slice(-8);
+  return [{ role: "system", content: sys }, ...recent];
+}
+
+async function handleSend() {
+  if (isGenerating) return;
+  const text = userInput.value.trim();
   if (!text) return;
 
-  appendMessage("user", text);
-  if (textOverride === null) userInput.value = "";
+  userInput.value = "";
+  appendBubble("user", text);
+  messages.push({ role: "user", content: text });
 
-  confidenceView.innerText = "推論中...";
-  setTimeout(() => {
-    const start = performance.now();
-    const result = ai.reply(text);
-    const ms = (performance.now() - start).toFixed(1);
-    const pct = Math.min(99, Math.round(result.score * 100));
+  isGenerating = true;
+  sendBtn.disabled = true;
 
-    confidenceView.innerText = `一致度 ${pct}% (${ms}ms)`;
-    appendMessage("ai", result.text, `topic: ${result.topic} / 一致度 ${pct}%`);
-  }, 150);
+  const focus = extractFocusTopic(text);
+  const pill = createThinkingPill();
+
+  try {
+    pill.setText("クエリを分析しています...");
+    await sleep(320);
+
+    await ensureEngineLoaded(pill);
+
+    pill.setText(`「${focus}」について調べています...`);
+    await sleep(420);
+
+    pill.setText("回答をまとめています...");
+    await sleep(260);
+
+    const payloadMessages = buildMessagesWithCustomization();
+    const chunks = await engine.chat.completions.create({
+      messages: payloadMessages,
+      stream: true,
+      temperature: 0.7,
+      max_tokens: 400
+    });
+
+    pill.remove();
+    const aiBubble = appendBubble("ai", "");
+    statusText.innerText = "応答を生成中...";
+
+    let fullReply = "";
+    for await (const chunk of chunks) {
+      const delta = chunk.choices?.[0]?.delta?.content || "";
+      fullReply += delta;
+      aiBubble.innerText = fullReply;
+      chatLog.scrollTop = chatLog.scrollHeight;
+    }
+
+    messages.push({ role: "assistant", content: fullReply });
+    statusText.innerText = "待機中";
+  } catch (err) {
+    pill.remove();
+    appendBubble("ai", `エラーが発生しました: ${err?.message || err}`);
+    statusText.innerText = "エラーが発生しました";
+    sendBtn.disabled = false;
+    loadBtn.disabled = false;
+  } finally {
+    isGenerating = false;
+    if (engine) sendBtn.disabled = false;
+  }
 }
 
-sendBtn.addEventListener("click", () => handleSend());
-userInput.addEventListener("keydown", e => {
+loadConfig();
+appendBubble(
+  "ai",
+  "こんにちは！質問やテーマを送ると、クエリを分析しながら返答をまとめます。上の「設定」から性格や追加知識もカスタマイズできます。"
+);
+
+togglePanelBtn.addEventListener("click", () => {
+  customPanel.classList.toggle("open");
+});
+
+saveConfigBtn.addEventListener("click", () => {
+  saveConfig();
+  customPanel.classList.remove("open");
+  statusText.innerText = "設定を保存しました";
+});
+
+clearChatBtn.addEventListener("click", () => {
+  messages = [];
+  chatLog.innerHTML = "";
+  appendBubble("ai", "会話履歴をリセットしました。");
+});
+
+loadBtn.addEventListener("click", async () => {
+  const pill = createThinkingPill();
+  try {
+    await ensureEngineLoaded(pill);
+    pill.setText("準備完了！");
+    await sleep(500);
+    pill.remove();
+    statusText.innerText = "待機中";
+  } catch (_) {
+    pill.remove();
+  }
+});
+
+sendBtn.addEventListener("click", handleSend);
+userInput.addEventListener("keydown", (e) => {
   if (e.key === "Enter") handleSend();
 });
-document.querySelectorAll(".chip").forEach(btn => {
-  btn.addEventListener("click", () => handleSend(btn.dataset.q));
-});
-
-// 同じリポジトリに knowledge.json を置いたら自動で一般知識を追加学習する
-fetch("./knowledge.json")
-  .then(res => res.ok ? res.json() : null)
-  .then(data => {
-    if (Array.isArray(data)) {
-      ai.addKnowledgeItems(data);
-      confidenceView.innerText = `知識拡張済 (${ai.corpus.length}件)`;
-    }
-  })
-  .catch(() => {});
-
-appendMessage(
-  "ai",
-  "こんにちは！まずは一般知識ベースを搭載したAIです。挨拶・今の日時・科学・地理・歴史・生活の知恵など、気軽に話しかけてみてください。"
-);
 </script>
 </body>
 </html>
