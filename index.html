@@ -2,8 +2,8 @@
 <html lang="ja">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Custom Client-Side AI</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>General Knowledge AI</title>
 <style>
   :root {
     --bg: #f8fafc;
@@ -36,20 +36,23 @@
     font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
     background: var(--bg);
     color: var(--text);
-    height: 100vh;
+    height: 100dvh;
     display: flex;
     flex-direction: column;
     overflow: hidden;
+    padding-top: env(safe-area-inset-top);
+    padding-bottom: env(safe-area-inset-bottom);
   }
   .status-bar {
     font-size: 11px;
     color: var(--sub);
     background: var(--card);
-    padding: 6px 12px;
+    padding: 8px 12px;
     border-bottom: 1px solid var(--border);
     display: flex;
     justify-content: space-between;
     align-items: center;
+    gap: 8px;
   }
   .badge {
     background: rgba(37, 99, 235, 0.15);
@@ -69,7 +72,7 @@
   .msg-row {
     display: flex;
     flex-direction: column;
-    max-width: 84%;
+    max-width: 85%;
   }
   .msg-row.user { align-self: flex-end; align-items: flex-end; }
   .msg-row.ai { align-self: flex-start; align-items: flex-start; }
@@ -77,7 +80,8 @@
     padding: 9px 13px;
     border-radius: 14px;
     font-size: 13.5px;
-    line-height: 1.5;
+    line-height: 1.55;
+    white-space: pre-line;
     word-break: break-word;
   }
   .user .bubble {
@@ -106,7 +110,7 @@
   .chip {
     white-space: nowrap;
     font-size: 11.5px;
-    padding: 4px 10px;
+    padding: 5px 10px;
     border-radius: 999px;
     border: 1px solid var(--border);
     background: var(--card);
@@ -146,92 +150,122 @@
 <body>
 
 <div class="status-bar">
-  <span><span class="badge">AI Engine v1.0</span> N-gramベクトル推論</span>
+  <span><span class="badge">GK-AI v1.1</span> 一般知識推論エンジン</span>
   <span id="confidence-view">待機中</span>
 </div>
 
 <div id="chat-log"></div>
 
 <div class="quick-chips" id="chips">
-  <button class="chip" data-q="おすすめのiPhoneは？">おすすめのiPhone</button>
-  <button class="chip" data-q="格安SIMはどこがいい？">格安SIM比較</button>
-  <button class="chip" data-q="面白い雑学を教えて">雑学クイズ</button>
-  <button class="chip" data-q="どうやって動いてるの？">このAIの仕組み</button>
+  <button class="chip" data-q="こんにちは">挨拶</button>
+  <button class="chip" data-q="今何時？">今の日時</button>
+  <button class="chip" data-q="太陽系の惑星を教えて">宇宙・科学</button>
+  <button class="chip" data-q="日本の首都と一番高い山は？">日本の地理</button>
+  <button class="chip" data-q="眠れないときの対処法は？">生活の知恵</button>
 </div>
 
 <div class="input-area">
-  <input type="text" id="user-input" placeholder="メッセージを入力..." autocomplete="off">
+  <input type="text" id="user-input" placeholder="質問や雑談を入力..." autocomplete="off">
   <button id="send-btn">送信</button>
 </div>
 
 <script>
 /**
  * ==========================================
- * 1. 知識コーパス（学習データ）
+ * 1. 一般知識コーパス（基本トピック）
  * ==========================================
  */
-const KNOWLEDGE_BASE = [
+const GENERAL_KNOWLEDGE = [
   {
     topic: "greeting",
-    patterns: ["こんにちは", "こんばんは", "おはよう", "はじめまして", "やあ", "ハロー"],
+    priority: true,
+    patterns: ["こんにちは", "こんばんは", "おはよう", "hallo", "hello", "はじめまして", "やあ", "おーい", "もしもし", "元気"],
     responses: [
-      "こんにちは！記事の質問でも雑談でも、気になることを話しかけてみてください。",
-      "お疲れさまです！今日は何か調べたいことや気になるガジェット・雑学はありますか？"
+      "こんにちは！今日はどんなことについてお話ししましょうか？一般常識やちょっとした疑問、雑談など気軽にどうぞ。",
+      "おーい、ここにいますよ！気になる質問や、今日あった出来事などあれば教えてください。",
+      "やあ！いつでも話しかけてください。調べたいことや考えたいテーマはありますか？"
     ],
-    followup: "ちなみに、最近気になっているスマホやトピックはありますか？"
+    followup: "今気になっていることや、聞いてみたいことはありますか？"
   },
   {
-    topic: "iphone",
-    patterns: ["iphone", "アイフォン", "スマホおすすめ", "機種変更", "iphone17", "最新iphone", "apple"],
-    responses: [
-      "最新のiPhone選びなら、普段使いとカメラ・バッテリーのバランスが良い無印モデル（iPhone 17など）が非常にコスパが高いです。ストレージは写真やアプリを考えると256GB以上が安心ですね。",
-      "iPhoneはリセールバリューが高いのも強みです。ケースやガラスフィルムでしっかり保護しておくと、数年後に買い替えるときも高値で売れますよ。"
-    ],
-    followup: "今のスマホの容量や、重視しているポイント（カメラ・軽さ・価格など）があれば教えてください！"
+    topic: "time_date",
+    priority: true,
+    patterns: ["今何時", "今日の日付", "何曜日", "いまなんじ", "きょうは何日", "時刻", "日付"],
+    dynamic: () => {
+      const now = new Date();
+      const days = ["日", "月", "火", "水", "木", "金", "土"];
+      const y = now.getFullYear();
+      const m = now.getMonth() + 1;
+      const d = now.getDate();
+      const w = days[now.getDay()];
+      const hh = String(now.getHours()).padStart(2, "0");
+      const mm = String(now.getMinutes()).padStart(2, "0");
+      return `現在は ${y}年${m}月${d}日（${w}） ${hh}:${mm} です。`;
+    },
+    responses: [],
+    followup: "今日の予定や、これからやりたいことはありますか？"
   },
   {
-    topic: "carrier",
-    patterns: ["格安sim", "楽天モバイル", "ahamo", "ドコモ", "ギガ", "通信費", "料金プラン", "乗り換え"],
+    topic: "space_science",
+    patterns: ["太陽系", "惑星", "地球", "月", "宇宙", "光速", "重力", "元素", "水分子", "科学"],
     responses: [
-      "通信費を見直すなら、データを無制限に安く使いたい人は楽天モバイル、通信の安定感と海外ローミングや20GB〜大容量のバランスを重視するならahamoが有力候補になります。",
-      "自分の毎月のデータ使用量（ギガ数）を確認してから乗り換えると、年間で数万円単位の節約になることも珍しくありません。"
+      "太陽系には内側から水星・金星・地球・火星・木星・土星・天王星・海王星の8つの惑星があります（冥王星は準惑星に分類されています）。",
+      "光は真空中で1秒間に約30万km進みます。太陽から地球まで光が届くのにかかる時間は約8分20秒です。",
+      "地球上の水の約97%は海水で、私たちが使える淡水は約2.5%ほど、その多くは氷河や氷床として蓄えられています。"
     ],
-    followup: "毎月だいたい何GBくらいデータ通信を使っていますか？"
+    followup: "宇宙・物理・生き物など、もう少し深掘りしたい分野はありますか？"
   },
   {
-    topic: "accessory",
-    patterns: ["ケース", "フィルム", "充電器", "アクセサリー", "保護ガラス", "カバー"],
+    topic: "japan_geography",
+    patterns: ["日本の首都", "富士山", "都道府県", "一番高い山", "一番長い川", "琵琶湖", "地理", "日本"],
     responses: [
-      "スマホはたった数十センチの高さから落としただけでも画面や背面が割れることがあるので、耐衝撃ケースとガラスフィルムは必須級です。",
-      "最近はMagSafe対応のケースやモバイルバッテリーも増えているので、磁石でピタッとくっつくアクセサリーで揃えるとかなり快適になりますよ。"
+      "日本の首都は東京都、最高峰は富士山（標高3,776m）、一番長い川は信濃川、一番広い湖は滋賀県の琵琶湖です。",
+      "日本には47の都道府県があり、北海道から沖縄まで南北に長いため、地域によって気候や文化、方言に大きな違いがあります。"
     ],
-    followup: "クリアケース派ですか？それとも手帳型や耐衝撃タイプが好みですか？"
+    followup: "行ってみたい場所や、気になる地域はありますか？"
   },
   {
-    topic: "trivia",
-    patterns: ["雑学", "クイズ", "豆知識", "面白い話", "暇つぶし", "問題出して"],
+    topic: "world_history",
+    patterns: ["歴史", "世界史", "日本史", "ピラミッド", "ルネサンス", "産業革命", "古代", "文明"],
     responses: [
-      "【雑学】実は「鉛筆1本」で書ける線の長さは約50km（フルマラソンより長い！）と言われています。芯の黒鉛が紙に薄く削れて残るためです。",
-      "【雑学】コンビニの多くが入り口付近に雑誌コーナーや明るい照明を配置しているのは、防犯効果と店内の賑わいを外から見せる心理効果があるためです。",
-      "【雑学】キリンの睡眠時間は1日わずか20分〜2時間ほどで、しかも熟睡するのは数分単位と言われています。"
+      "エジプトのギザの大ピラミッドは、紀元前2500年頃にファラオ・クフ王の墓として築かれたと考えられており、古代世界の七不思議の中で現存する唯一の建築物です。",
+      "18世紀後半にイギリスで始まった産業革命は、蒸気機関や機械の導入によって生産力と交通・通信を大きく変え、近代社会の土台になりました。"
     ],
-    followup: "もう1問別のジャンルの雑学を出しましょうか？"
+    followup: "日本史と世界史のどちらに興味がありますか？"
   },
   {
-    topic: "self_intro",
-    patterns: ["仕組み", "どうやって動いてる", "何者", "aiなの", "人工知能", "プログラム"],
+    topic: "daily_life",
+    patterns: ["眠れない", "睡眠", "集中力", "疲れ", "ストレス", "習慣", "勉強法", "効率", "生活"],
     responses: [
-      "私は外部のクラウドAPIを使わず、ブラウザ内のJavaScriptだけで動いている独自開発の対話AIです！入力された文章をN-gramベクトルに変換し、コサイン類似度と会話の文脈メモリから最適な応答を推論しています。",
-      "サーバー通信なしで動く軽量ベクトル推論エンジンを搭載しているので、待ち時間ゼロで会話できます。"
+      "眠れないときはスマホや強い光の画面を控え、部屋を暗くしてぬるめのお湯に浸かるか、ゆっくり息を長く吐く呼吸をすると副交感神経が働きやすくなります。",
+      "集中力が続かないときは、25分集中して5分休むような短いサイクルに分けると、脳の負担を減らしつつ作業を進めやすくなります。"
     ],
-    followup: "プログラミングやWeb制作にも興味がありますか？"
+    followup: "今、作業や勉強などで少し疲れているところはありませんか？"
   },
   {
-    topic: "thanks",
-    patterns: ["ありがとう", "助かった", "なるほど", "すごい", "わかりやすい"],
+    topic: "language_culture",
+    patterns: ["ことわざ", "四字熟語", "日本語", "敬語", "漢字", "読書", "本"],
     responses: [
-      "お役に立ててうれしいです！他にも気になることがあればいつでも聞いてください。",
-      "そう言ってもらえると励みになります！またいつでも話しかけてくださいね。"
+      "「石の上にも三年」は、冷たい石の上に座り続けても三年たてば温まることから、辛抱強く続ければ必ず成果が出るという意味のことわざです。",
+      "日本語には「ひらがな・カタカナ・漢字」の3種類の文字があり、語感やニュアンスを細かく表現できるのが大きな特徴です。"
+    ],
+    followup: "好きな言葉や、最近読んだ本・気になった表現はありますか？"
+  },
+  {
+    topic: "about_ai",
+    patterns: ["ai", "人工知能", "仕組み", "どうやって", "プログラム", "君は何", "あなたは何", "定型文"],
+    responses: [
+      "私はブラウザ上のJavaScriptだけで動く一般知識ベースの対話エンジンです。入力文を文字N-gramとTF-IDFベクトルに変換し、コサイン類似度や文脈、直前の発言履歴から返答を組み立てています。",
+      "外部サーバーに頼らずクライアント側で推論できるよう設計しており、一般知識データを追加することで知識の幅を広げられます。"
+    ],
+    followup: "どんな知識や機能を追加すると面白くなりそうですか？"
+  },
+  {
+    topic: "thanks_ack",
+    patterns: ["ありがとう", "助かった", "なるほど", "了解", "りょ", "すごい", "わかりやすい", "わかった"],
+    responses: [
+      "どういたしまして！ほかにも気になることがあればいつでも聞いてください。",
+      "そう言ってもらえてうれしいです！次の質問や話題もどうぞ。"
     ],
     followup: null
   }
@@ -239,33 +273,38 @@ const KNOWLEDGE_BASE = [
 
 /**
  * ==========================================
- * 2. 自作ベクトル推論＆文脈対話エンジン
+ * 2. 一般知識推論エンジン
  * ==========================================
  */
-class MiniVectorAI {
+class GeneralKnowledgeAI {
   constructor(corpus) {
-    this.corpus = corpus;
+    this.corpus = [...corpus];
     this.memory = {
       lastTopic: null,
+      lastResponseByTopic: new Map(),
       turnCount: 0,
-      userName: null,
-      history: []
+      userName: null
     };
     this.vocab = new Map();
     this.idf = new Map();
     this.docVectors = [];
-    this._train();
+    this.rebuildIndex();
   }
 
-  // 文字正規化
+  // 外部JSONなどから知識項目を追加して再学習
+  addKnowledgeItems(items) {
+    if (!Array.isArray(items) || items.length === 0) return;
+    this.corpus.push(...items);
+    this.rebuildIndex();
+  }
+
   normalize(text) {
     return text
       .toLowerCase()
-      .replace(/[！!？?。、.,\s ]/g, "")
+      .replace(/[！!？?。、.,・…\s ]/g, "")
       .replace(/[ァ-ン]/g, s => String.fromCharCode(s.charCodeAt(0) - 0x60));
   }
 
-  // 1-gram + 2-gram トークナイザ
   tokenize(text) {
     const clean = this.normalize(text);
     const tokens = [];
@@ -278,20 +317,21 @@ class MiniVectorAI {
     return tokens;
   }
 
-  // 学習フェーズ（TF-IDF行列の構築）
-  _train() {
-    const docs = [];
-    this.corpus.forEach((item, idx) => {
-      const combinedText = item.patterns.join(" ");
-      const tokens = this.tokenize(combinedText);
-      docs.push({ idx, tokens });
+  rebuildIndex() {
+    this.vocab.clear();
+    this.idf.clear();
+    this.docVectors = [];
+
+    const docs = this.corpus.map((item, idx) => {
+      const tokens = this.tokenize((item.patterns || []).join(" "));
       const unique = new Set(tokens);
       unique.forEach(t => {
         this.vocab.set(t, (this.vocab.get(t) || 0) + 1);
       });
+      return { idx, tokens };
     });
 
-    const N = docs.length;
+    const N = Math.max(1, docs.length);
     this.vocab.forEach((df, term) => {
       this.idf.set(term, Math.log((N + 1) / (df + 1)) + 1);
     });
@@ -308,7 +348,7 @@ class MiniVectorAI {
     const vec = new Map();
     tf.forEach((count, term) => {
       const idf = this.idf.get(term) || 1.0;
-      vec.set(term, (count / tokens.length) * idf);
+      vec.set(term, (count / Math.max(1, tokens.length)) * idf);
     });
     return vec;
   }
@@ -324,48 +364,64 @@ class MiniVectorAI {
     return dot / (Math.sqrt(normA) * Math.sqrt(normB));
   }
 
-  // マルコフ連鎖風のフォールバック文生成
-  _generateFallback(input) {
-    const allSentences = this.corpus.flatMap(c => c.responses);
-    const seed = allSentences[Math.floor(Math.random() * allSentences.length)];
-    const shortInput = input.length > 14 ? input.slice(0, 14) + "…" : input;
-    const templates = [
-      `「${shortInput}」ですね！興味深いテーマです。もう少し具体的にどのあたりが気になりますか？`,
-      `なるほど、「${shortInput}」についてですね。ちなみに私はスマホ・通信プラン・雑学などの話題が得意ですが、その件についてもう少し詳しく教えてください！`,
-      `「${shortInput}」ですね。知識ベースを照合してみましたが、ぜひあなたの考えや詳しい状況も聞かせてください！`
-    ];
-    return templates[this.memory.turnCount % templates.length];
+  // 直前と異なる返答を選ぶ
+  _pickNonRepeatingResponse(item) {
+    if (typeof item.dynamic === "function") {
+      return item.dynamic();
+    }
+    const list = item.responses || [];
+    if (list.length === 0) return "なるほど、そのテーマですね。";
+    const prev = this.memory.lastResponseByTopic.get(item.topic);
+    const candidates = list.length > 1 ? list.filter(r => r !== prev) : list;
+    const chosen = candidates[Math.floor(Math.random() * candidates.length)];
+    this.memory.lastResponseByTopic.set(item.topic, chosen);
+    return chosen;
   }
 
-  // 応答推論メイン処理
   reply(rawInput) {
     const input = rawInput.trim();
     this.memory.turnCount++;
-    this.memory.history.push({ role: "user", text: input });
 
-    // 名前の記憶処理（「私は〇〇」「〇〇って呼んで」）
+    // 名前の記憶
     const nameMatch = input.match(/(?:私は|ぼくは|僕は|俺は|名前は)([^\s、。はがを]{1,10})(?:です|だ|だよ|って呼んで)?/);
     if (nameMatch && nameMatch[1]) {
       this.memory.userName = nameMatch[1];
-      const msg = `${this.memory.userName}さんですね、覚えました！よろしくお願いします。今日はどんなお話をしましょうか？`;
-      return { text: msg, score: 0.99, topic: "memory" };
+      return {
+        text: `${this.memory.userName}さんですね、覚えました！今日はどんなことを話しましょうか？`,
+        score: 0.99,
+        topic: "memory"
+      };
     }
 
-    // 追質問・文脈継続の判定（「もっと」「詳しく」「もう一問」「他には」など）
-    const isFollowup = /^(もっと|詳しく|それで|他には|ほかには|もう一問|もう1問|次|うん|はい)/.test(input);
+    // 追質問（「もっと」「詳しく」「もう一問」など）
+    const isFollowup = /^(もっと|詳しく|それで|他には|ほかには|もう一問|もう1問|次|つづき|続き)/.test(input);
     if (isFollowup && this.memory.lastTopic) {
       const prevItem = this.corpus.find(c => c.topic === this.memory.lastTopic);
       if (prevItem) {
-        const res = prevItem.responses[Math.floor(Math.random() * prevItem.responses.length)];
+        const res = this._pickNonRepeatingResponse(prevItem);
         const prefix = this.memory.userName ? `${this.memory.userName}さん、` : "";
-        return { text: `${prefix}続きですね！${res}`, score: 0.85, topic: prevItem.topic };
+        return { text: `${prefix}${res}`, score: 0.85, topic: prevItem.topic };
       }
     }
 
-    // ベクトル類似度検索
-    const inputTokens = this.tokenize(input);
-    const inputVec = this._toVector(inputTokens);
+    // 優先トピック（挨拶・日時など）の直接マッチ確認
+    const normInput = this.normalize(input);
+    for (const item of this.corpus) {
+      if (!item.priority) continue;
+      const hit = (item.patterns || []).some(p => {
+        const np = this.normalize(p);
+        return normInput === np || (np.length >= 2 && normInput.includes(np));
+      });
+      if (hit) {
+        this.memory.lastTopic = item.topic;
+        const baseRes = this._pickNonRepeatingResponse(item);
+        const addFollowup = (item.followup && Math.random() > 0.5) ? `\n${item.followup}` : "";
+        return { text: `${baseRes}${addFollowup}`, score: 0.95, topic: item.topic };
+      }
+    }
 
+    // コサイン類似度推論
+    const inputVec = this._toVector(this.tokenize(input));
     let bestScore = -1;
     let bestItem = null;
 
@@ -377,12 +433,12 @@ class MiniVectorAI {
       }
     });
 
-    // 閾値判定（類似度0.18以上なら知識ベースから応答＋追質問合成）
-    if (bestScore >= 0.18 && bestItem) {
+    // 誤判定を防ぐため閾値は0.25に設定
+    if (bestScore >= 0.25 && bestItem) {
       this.memory.lastTopic = bestItem.topic;
-      const baseRes = bestItem.responses[Math.floor(Math.random() * bestItem.responses.length)];
-      const addFollowup = (bestItem.followup && Math.random() > 0.35) ? `\n${bestItem.followup}` : "";
-      const prefix = (this.memory.userName && Math.random() > 0.5) ? `${this.memory.userName}さん、` : "";
+      const baseRes = this._pickNonRepeatingResponse(bestItem);
+      const addFollowup = (bestItem.followup && Math.random() > 0.55) ? `\n${bestItem.followup}` : "";
+      const prefix = (this.memory.userName && Math.random() > 0.6) ? `${this.memory.userName}さん、` : "";
       return {
         text: `${prefix}${baseRes}${addFollowup}`,
         score: bestScore,
@@ -390,21 +446,29 @@ class MiniVectorAI {
       };
     }
 
-    // 未知の話題への動的応答
+    // 未知の質問・一般雑談への応答
+    const shortQ = input.length > 18 ? input.slice(0, 18) + "…" : input;
+    const fallbackList = [
+      `「${shortQ}」ですね。今の一般知識データにはまだ直接の項目がありませんが、もう少し具体的に聞きたいポイントはありますか？`,
+      `なるほど、「${shortQ}」についてですね。宇宙・地理・歴史・生活の知恵などならすぐ答えられますが、その話題についてもぜひ教えてください！`,
+      `「${shortQ}」ですね！知識ベースを広げていく予定なので、どんな点に興味があるか教えてもらえると助かります。`
+    ];
+    const chosenFallback = fallbackList[this.memory.turnCount % fallbackList.length];
+
     return {
-      text: this._generateFallback(input),
-      score: Math.max(0.05, bestScore),
-      topic: "general"
+      text: chosenFallback,
+      score: Math.max(0.04, bestScore),
+      topic: "general_fallback"
     };
   }
 }
 
 /**
  * ==========================================
- * 3. UI制御
+ * 3. UI制御 & 外部JSON知識読み込み対応
  * ==========================================
  */
-const ai = new MiniVectorAI(KNOWLEDGE_BASE);
+const ai = new GeneralKnowledgeAI(GENERAL_KNOWLEDGE);
 const chatLog = document.getElementById("chat-log");
 const userInput = document.getElementById("user-input");
 const sendBtn = document.getElementById("send-btn");
@@ -445,8 +509,8 @@ function handleSend(textOverride = null) {
     const pct = Math.min(99, Math.round(result.score * 100));
 
     confidenceView.innerText = `一致度 ${pct}% (${ms}ms)`;
-    appendMessage("ai", result.text, `topic: ${result.topic} / 類似度 ${pct}%`);
-  }, 180);
+    appendMessage("ai", result.text, `topic: ${result.topic} / 一致度 ${pct}%`);
+  }, 150);
 }
 
 sendBtn.addEventListener("click", () => handleSend());
@@ -457,10 +521,20 @@ document.querySelectorAll(".chip").forEach(btn => {
   btn.addEventListener("click", () => handleSend(btn.dataset.q));
 });
 
-// 初回挨拶
+// 同じリポジトリに knowledge.json を置いたら自動で一般知識を追加学習する
+fetch("./knowledge.json")
+  .then(res => res.ok ? res.json() : null)
+  .then(data => {
+    if (Array.isArray(data)) {
+      ai.addKnowledgeItems(data);
+      confidenceView.innerText = `知識拡張済 (${ai.corpus.length}件)`;
+    }
+  })
+  .catch(() => {});
+
 appendMessage(
   "ai",
-  "こんにちは！独自開発の軽量ベクトルAIです。スマホ・通信プラン・雑学など、気になることを気軽に聞いてみてください！（※このAIはブラウザ上で推論処理を行っています）"
+  "こんにちは！まずは一般知識ベースを搭載したAIです。挨拶・今の日時・科学・地理・歴史・生活の知恵など、気軽に話しかけてみてください。"
 );
 </script>
 </body>
