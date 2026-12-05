@@ -1,0 +1,467 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Custom Client-Side AI</title>
+<style>
+  :root {
+    --bg: #f8fafc;
+    --card: #ffffff;
+    --text: #0f172a;
+    --sub: #64748b;
+    --accent: #2563eb;
+    --user-bg: #2563eb;
+    --user-text: #ffffff;
+    --ai-bg: #e2e8f0;
+    --ai-text: #0f172a;
+    --border: #cbd5e1;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f172a;
+      --card: #1e293b;
+      --text: #f1f5f9;
+      --sub: #94a3b8;
+      --accent: #3b82f6;
+      --user-bg: #3b82f6;
+      --user-text: #ffffff;
+      --ai-bg: #334155;
+      --ai-text: #f1f5f9;
+      --border: #334155;
+    }
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Yu Gothic", sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+  .status-bar {
+    font-size: 11px;
+    color: var(--sub);
+    background: var(--card);
+    padding: 6px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+  }
+  .badge {
+    background: rgba(37, 99, 235, 0.15);
+    color: var(--accent);
+    padding: 2px 6px;
+    border-radius: 4px;
+    font-weight: bold;
+  }
+  #chat-log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 12px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+  }
+  .msg-row {
+    display: flex;
+    flex-direction: column;
+    max-width: 84%;
+  }
+  .msg-row.user { align-self: flex-end; align-items: flex-end; }
+  .msg-row.ai { align-self: flex-start; align-items: flex-start; }
+  .bubble {
+    padding: 9px 13px;
+    border-radius: 14px;
+    font-size: 13.5px;
+    line-height: 1.5;
+    word-break: break-word;
+  }
+  .user .bubble {
+    background: var(--user-bg);
+    color: var(--user-text);
+    border-bottom-right-radius: 4px;
+  }
+  .ai .bubble {
+    background: var(--ai-bg);
+    color: var(--ai-text);
+    border-bottom-left-radius: 4px;
+  }
+  .meta {
+    font-size: 10px;
+    color: var(--sub);
+    margin-top: 3px;
+  }
+  .quick-chips {
+    display: flex;
+    gap: 6px;
+    padding: 6px 10px;
+    overflow-x: auto;
+    background: var(--bg);
+    border-top: 1px solid var(--border);
+  }
+  .chip {
+    white-space: nowrap;
+    font-size: 11.5px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    border: 1px solid var(--border);
+    background: var(--card);
+    color: var(--text);
+    cursor: pointer;
+  }
+  .chip:hover { border-color: var(--accent); color: var(--accent); }
+  .input-area {
+    display: flex;
+    gap: 6px;
+    padding: 8px 10px;
+    background: var(--card);
+    border-top: 1px solid var(--border);
+  }
+  #user-input {
+    flex: 1;
+    padding: 8px 12px;
+    border-radius: 20px;
+    border: 1px solid var(--border);
+    background: var(--bg);
+    color: var(--text);
+    font-size: 14px;
+    outline: none;
+  }
+  #send-btn {
+    padding: 0 16px;
+    border-radius: 20px;
+    border: none;
+    background: var(--accent);
+    color: #fff;
+    font-weight: bold;
+    font-size: 13px;
+    cursor: pointer;
+  }
+</style>
+</head>
+<body>
+
+<div class="status-bar">
+  <span><span class="badge">AI Engine v1.0</span> N-gramベクトル推論</span>
+  <span id="confidence-view">待機中</span>
+</div>
+
+<div id="chat-log"></div>
+
+<div class="quick-chips" id="chips">
+  <button class="chip" data-q="おすすめのiPhoneは？">おすすめのiPhone</button>
+  <button class="chip" data-q="格安SIMはどこがいい？">格安SIM比較</button>
+  <button class="chip" data-q="面白い雑学を教えて">雑学クイズ</button>
+  <button class="chip" data-q="どうやって動いてるの？">このAIの仕組み</button>
+</div>
+
+<div class="input-area">
+  <input type="text" id="user-input" placeholder="メッセージを入力..." autocomplete="off">
+  <button id="send-btn">送信</button>
+</div>
+
+<script>
+/**
+ * ==========================================
+ * 1. 知識コーパス（学習データ）
+ * ==========================================
+ */
+const KNOWLEDGE_BASE = [
+  {
+    topic: "greeting",
+    patterns: ["こんにちは", "こんばんは", "おはよう", "はじめまして", "やあ", "ハロー"],
+    responses: [
+      "こんにちは！記事の質問でも雑談でも、気になることを話しかけてみてください。",
+      "お疲れさまです！今日は何か調べたいことや気になるガジェット・雑学はありますか？"
+    ],
+    followup: "ちなみに、最近気になっているスマホやトピックはありますか？"
+  },
+  {
+    topic: "iphone",
+    patterns: ["iphone", "アイフォン", "スマホおすすめ", "機種変更", "iphone17", "最新iphone", "apple"],
+    responses: [
+      "最新のiPhone選びなら、普段使いとカメラ・バッテリーのバランスが良い無印モデル（iPhone 17など）が非常にコスパが高いです。ストレージは写真やアプリを考えると256GB以上が安心ですね。",
+      "iPhoneはリセールバリューが高いのも強みです。ケースやガラスフィルムでしっかり保護しておくと、数年後に買い替えるときも高値で売れますよ。"
+    ],
+    followup: "今のスマホの容量や、重視しているポイント（カメラ・軽さ・価格など）があれば教えてください！"
+  },
+  {
+    topic: "carrier",
+    patterns: ["格安sim", "楽天モバイル", "ahamo", "ドコモ", "ギガ", "通信費", "料金プラン", "乗り換え"],
+    responses: [
+      "通信費を見直すなら、データを無制限に安く使いたい人は楽天モバイル、通信の安定感と海外ローミングや20GB〜大容量のバランスを重視するならahamoが有力候補になります。",
+      "自分の毎月のデータ使用量（ギガ数）を確認してから乗り換えると、年間で数万円単位の節約になることも珍しくありません。"
+    ],
+    followup: "毎月だいたい何GBくらいデータ通信を使っていますか？"
+  },
+  {
+    topic: "accessory",
+    patterns: ["ケース", "フィルム", "充電器", "アクセサリー", "保護ガラス", "カバー"],
+    responses: [
+      "スマホはたった数十センチの高さから落としただけでも画面や背面が割れることがあるので、耐衝撃ケースとガラスフィルムは必須級です。",
+      "最近はMagSafe対応のケースやモバイルバッテリーも増えているので、磁石でピタッとくっつくアクセサリーで揃えるとかなり快適になりますよ。"
+    ],
+    followup: "クリアケース派ですか？それとも手帳型や耐衝撃タイプが好みですか？"
+  },
+  {
+    topic: "trivia",
+    patterns: ["雑学", "クイズ", "豆知識", "面白い話", "暇つぶし", "問題出して"],
+    responses: [
+      "【雑学】実は「鉛筆1本」で書ける線の長さは約50km（フルマラソンより長い！）と言われています。芯の黒鉛が紙に薄く削れて残るためです。",
+      "【雑学】コンビニの多くが入り口付近に雑誌コーナーや明るい照明を配置しているのは、防犯効果と店内の賑わいを外から見せる心理効果があるためです。",
+      "【雑学】キリンの睡眠時間は1日わずか20分〜2時間ほどで、しかも熟睡するのは数分単位と言われています。"
+    ],
+    followup: "もう1問別のジャンルの雑学を出しましょうか？"
+  },
+  {
+    topic: "self_intro",
+    patterns: ["仕組み", "どうやって動いてる", "何者", "aiなの", "人工知能", "プログラム"],
+    responses: [
+      "私は外部のクラウドAPIを使わず、ブラウザ内のJavaScriptだけで動いている独自開発の対話AIです！入力された文章をN-gramベクトルに変換し、コサイン類似度と会話の文脈メモリから最適な応答を推論しています。",
+      "サーバー通信なしで動く軽量ベクトル推論エンジンを搭載しているので、待ち時間ゼロで会話できます。"
+    ],
+    followup: "プログラミングやWeb制作にも興味がありますか？"
+  },
+  {
+    topic: "thanks",
+    patterns: ["ありがとう", "助かった", "なるほど", "すごい", "わかりやすい"],
+    responses: [
+      "お役に立ててうれしいです！他にも気になることがあればいつでも聞いてください。",
+      "そう言ってもらえると励みになります！またいつでも話しかけてくださいね。"
+    ],
+    followup: null
+  }
+];
+
+/**
+ * ==========================================
+ * 2. 自作ベクトル推論＆文脈対話エンジン
+ * ==========================================
+ */
+class MiniVectorAI {
+  constructor(corpus) {
+    this.corpus = corpus;
+    this.memory = {
+      lastTopic: null,
+      turnCount: 0,
+      userName: null,
+      history: []
+    };
+    this.vocab = new Map();
+    this.idf = new Map();
+    this.docVectors = [];
+    this._train();
+  }
+
+  // 文字正規化
+  normalize(text) {
+    return text
+      .toLowerCase()
+      .replace(/[！!？?。、.,\s ]/g, "")
+      .replace(/[ァ-ン]/g, s => String.fromCharCode(s.charCodeAt(0) - 0x60));
+  }
+
+  // 1-gram + 2-gram トークナイザ
+  tokenize(text) {
+    const clean = this.normalize(text);
+    const tokens = [];
+    for (let i = 0; i < clean.length; i++) {
+      tokens.push(clean[i]);
+      if (i < clean.length - 1) {
+        tokens.push(clean.slice(i, i + 2));
+      }
+    }
+    return tokens;
+  }
+
+  // 学習フェーズ（TF-IDF行列の構築）
+  _train() {
+    const docs = [];
+    this.corpus.forEach((item, idx) => {
+      const combinedText = item.patterns.join(" ");
+      const tokens = this.tokenize(combinedText);
+      docs.push({ idx, tokens });
+      const unique = new Set(tokens);
+      unique.forEach(t => {
+        this.vocab.set(t, (this.vocab.get(t) || 0) + 1);
+      });
+    });
+
+    const N = docs.length;
+    this.vocab.forEach((df, term) => {
+      this.idf.set(term, Math.log((N + 1) / (df + 1)) + 1);
+    });
+
+    this.docVectors = docs.map(d => ({
+      idx: d.idx,
+      vec: this._toVector(d.tokens)
+    }));
+  }
+
+  _toVector(tokens) {
+    const tf = new Map();
+    tokens.forEach(t => tf.set(t, (tf.get(t) || 0) + 1));
+    const vec = new Map();
+    tf.forEach((count, term) => {
+      const idf = this.idf.get(term) || 1.0;
+      vec.set(term, (count / tokens.length) * idf);
+    });
+    return vec;
+  }
+
+  _cosineSimilarity(vecA, vecB) {
+    let dot = 0, normA = 0, normB = 0;
+    vecA.forEach((val, key) => {
+      normA += val * val;
+      if (vecB.has(key)) dot += val * vecB.get(key);
+    });
+    vecB.forEach(val => { normB += val * val; });
+    if (normA === 0 || normB === 0) return 0;
+    return dot / (Math.sqrt(normA) * Math.sqrt(normB));
+  }
+
+  // マルコフ連鎖風のフォールバック文生成
+  _generateFallback(input) {
+    const allSentences = this.corpus.flatMap(c => c.responses);
+    const seed = allSentences[Math.floor(Math.random() * allSentences.length)];
+    const shortInput = input.length > 14 ? input.slice(0, 14) + "…" : input;
+    const templates = [
+      `「${shortInput}」ですね！興味深いテーマです。もう少し具体的にどのあたりが気になりますか？`,
+      `なるほど、「${shortInput}」についてですね。ちなみに私はスマホ・通信プラン・雑学などの話題が得意ですが、その件についてもう少し詳しく教えてください！`,
+      `「${shortInput}」ですね。知識ベースを照合してみましたが、ぜひあなたの考えや詳しい状況も聞かせてください！`
+    ];
+    return templates[this.memory.turnCount % templates.length];
+  }
+
+  // 応答推論メイン処理
+  reply(rawInput) {
+    const input = rawInput.trim();
+    this.memory.turnCount++;
+    this.memory.history.push({ role: "user", text: input });
+
+    // 名前の記憶処理（「私は〇〇」「〇〇って呼んで」）
+    const nameMatch = input.match(/(?:私は|ぼくは|僕は|俺は|名前は)([^\s、。はがを]{1,10})(?:です|だ|だよ|って呼んで)?/);
+    if (nameMatch && nameMatch[1]) {
+      this.memory.userName = nameMatch[1];
+      const msg = `${this.memory.userName}さんですね、覚えました！よろしくお願いします。今日はどんなお話をしましょうか？`;
+      return { text: msg, score: 0.99, topic: "memory" };
+    }
+
+    // 追質問・文脈継続の判定（「もっと」「詳しく」「もう一問」「他には」など）
+    const isFollowup = /^(もっと|詳しく|それで|他には|ほかには|もう一問|もう1問|次|うん|はい)/.test(input);
+    if (isFollowup && this.memory.lastTopic) {
+      const prevItem = this.corpus.find(c => c.topic === this.memory.lastTopic);
+      if (prevItem) {
+        const res = prevItem.responses[Math.floor(Math.random() * prevItem.responses.length)];
+        const prefix = this.memory.userName ? `${this.memory.userName}さん、` : "";
+        return { text: `${prefix}続きですね！${res}`, score: 0.85, topic: prevItem.topic };
+      }
+    }
+
+    // ベクトル類似度検索
+    const inputTokens = this.tokenize(input);
+    const inputVec = this._toVector(inputTokens);
+
+    let bestScore = -1;
+    let bestItem = null;
+
+    this.docVectors.forEach(doc => {
+      const score = this._cosineSimilarity(inputVec, doc.vec);
+      if (score > bestScore) {
+        bestScore = score;
+        bestItem = this.corpus[doc.idx];
+      }
+    });
+
+    // 閾値判定（類似度0.18以上なら知識ベースから応答＋追質問合成）
+    if (bestScore >= 0.18 && bestItem) {
+      this.memory.lastTopic = bestItem.topic;
+      const baseRes = bestItem.responses[Math.floor(Math.random() * bestItem.responses.length)];
+      const addFollowup = (bestItem.followup && Math.random() > 0.35) ? `\n${bestItem.followup}` : "";
+      const prefix = (this.memory.userName && Math.random() > 0.5) ? `${this.memory.userName}さん、` : "";
+      return {
+        text: `${prefix}${baseRes}${addFollowup}`,
+        score: bestScore,
+        topic: bestItem.topic
+      };
+    }
+
+    // 未知の話題への動的応答
+    return {
+      text: this._generateFallback(input),
+      score: Math.max(0.05, bestScore),
+      topic: "general"
+    };
+  }
+}
+
+/**
+ * ==========================================
+ * 3. UI制御
+ * ==========================================
+ */
+const ai = new MiniVectorAI(KNOWLEDGE_BASE);
+const chatLog = document.getElementById("chat-log");
+const userInput = document.getElementById("user-input");
+const sendBtn = document.getElementById("send-btn");
+const confidenceView = document.getElementById("confidence-view");
+
+function appendMessage(role, text, metaText = "") {
+  const row = document.createElement("div");
+  row.className = `msg-row ${role}`;
+
+  const bubble = document.createElement("div");
+  bubble.className = "bubble";
+  bubble.innerText = text;
+  row.appendChild(bubble);
+
+  if (metaText) {
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    meta.innerText = metaText;
+    row.appendChild(meta);
+  }
+
+  chatLog.appendChild(row);
+  chatLog.scrollTop = chatLog.scrollHeight;
+}
+
+function handleSend(textOverride = null) {
+  const text = (textOverride !== null ? textOverride : userInput.value).trim();
+  if (!text) return;
+
+  appendMessage("user", text);
+  if (textOverride === null) userInput.value = "";
+
+  confidenceView.innerText = "推論中...";
+  setTimeout(() => {
+    const start = performance.now();
+    const result = ai.reply(text);
+    const ms = (performance.now() - start).toFixed(1);
+    const pct = Math.min(99, Math.round(result.score * 100));
+
+    confidenceView.innerText = `一致度 ${pct}% (${ms}ms)`;
+    appendMessage("ai", result.text, `topic: ${result.topic} / 類似度 ${pct}%`);
+  }, 180);
+}
+
+sendBtn.addEventListener("click", () => handleSend());
+userInput.addEventListener("keydown", e => {
+  if (e.key === "Enter") handleSend();
+});
+document.querySelectorAll(".chip").forEach(btn => {
+  btn.addEventListener("click", () => handleSend(btn.dataset.q));
+});
+
+// 初回挨拶
+appendMessage(
+  "ai",
+  "こんにちは！独自開発の軽量ベクトルAIです。スマホ・通信プラン・雑学など、気になることを気軽に聞いてみてください！（※このAIはブラウザ上で推論処理を行っています）"
+);
+</script>
+</body>
+</html>
